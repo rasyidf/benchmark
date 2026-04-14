@@ -1,0 +1,3 @@
+node_modules/
+results/raw/*.json
+results/latest.json

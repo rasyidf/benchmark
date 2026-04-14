@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "lib": ["deno.ns", "dom", "esnext"]
+  },
+  "tasks": {
+    "serve": "deno run --allow-net --allow-read --allow-env server.ts"
+  }
+}

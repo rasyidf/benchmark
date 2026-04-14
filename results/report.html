@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Runtime Benchmark Report</title>
+  <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+  <style>
+    [v-cloak] { display: none; }
+    :root {
+      --bg: #f3f4ef;
+      --card: #ffffff;
+      --ink: #1b1b1b;
+      --muted: #5b5f55;
+      --accent: #1d6f42;
+      --warn: #a83232;
+      --border: #d7dbcf;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+      background: radial-gradient(circle at 20% 0%, #f9fbf4, var(--bg));
+      color: var(--ink);
+      line-height: 1.45;
+    }
+    .wrap {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 28px 16px 48px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-family: "Space Grotesk", "Segoe UI", sans-serif;
+      letter-spacing: 0.4px;
+      font-size: clamp(1.4rem, 3.2vw, 2.2rem);
+    }
+    h2 {
+      margin: 0 0 10px;
+      font-size: 1rem;
+      font-family: "Space Grotesk", "Segoe UI", sans-serif;
+    }
+    .meta {
+      color: var(--muted);
+      margin: 0 0 18px;
+      font-size: 0.95rem;
+    }
+    .status {
+      padding: 48px 16px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 1.1rem;
+    }
+    .status.error {
+      color: var(--warn);
+    }
+    .grid {
+      display: grid;
+      gap: 14px;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      margin-bottom: 18px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      box-shadow: 0 4px 12px rgba(20, 20, 20, 0.04);
+    }
+    .kpi {
+      margin: 0 0 4px;
+      font-size: 1.6rem;
+      font-weight: 700;
+    }
+    .muted { color: var(--muted); font-size: 0.88rem; margin: 0; }
+    .section-header {
+      margin: 18px 0 10px;
+      font-family: "Space Grotesk", "Segoe UI", sans-serif;
+      font-size: 1.15rem;
+      font-weight: 600;
+    }
+    .chart-wrap {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    th, td {
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      font-size: 0.92rem;
+      vertical-align: middle;
+    }
+    th {
+      background: #eef2e7;
+      font-weight: 600;
+      font-family: "Space Grotesk", "Segoe UI", sans-serif;
+    }
+    tr:last-child td { border-bottom: none; }
+    .bad  { color: var(--warn);   font-weight: 700; }
+    .good { color: var(--accent); font-weight: 700; }
+    .tag {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: #eef2e7;
+      color: var(--accent);
+      border: 1px solid var(--border);
+    }
+    .tag.bun  { background: #fff5e6; color: #b26b00; border-color: #f0d9b5; }
+    .tag.deno { background: #edf2fb; color: #225ea8; border-color: #c0d2f0; }
+    .tag.node { background: #eef2e7; color: #1d6f42; border-color: #c5dccc; }
+    @media (max-width: 720px) {
+      th, td { font-size: 0.84rem; }
+      .wrap { padding: 18px 10px 32px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app" v-cloak>
+    <div class="wrap">
+
+      <!-- Loading / error states -->
+      <div v-if="loading" class="status">Loading benchmark results…</div>
+      <div v-else-if="error" class="status error">{{ error }}</div>
+
+      <!-- Main report -->
+      <template v-else>
+        <h1>Bun vs Node vs Deno Benchmark</h1>
+        <p class="meta">
+          Generated: {{ data.generatedAt }}
+          &nbsp;|&nbsp; Mode: {{ data.mode }}
+          &nbsp;|&nbsp; Skipped runtimes: {{ skippedLabel }}
+        </p>
+
+        <!-- KPI cards -->
+        <div class="grid">
+          <section class="card" v-for="kpi in kpis" :key="kpi.title">
+            <h2>{{ kpi.title }}</h2>
+            <p class="kpi">{{ kpi.value }}</p>
+            <p class="muted">{{ kpi.note }}</p>
+          </section>
+        </div>
+
+        <!-- Charts -->
+        <div class="chart-wrap">
+          <h2>P50 Latency by Scenario (ms)</h2>
+          <canvas id="p50Chart"></canvas>
+        </div>
+
+        <div class="chart-wrap">
+          <h2>Average Requests / sec by Scenario</h2>
+          <canvas id="rpsChart"></canvas>
+        </div>
+
+        <!-- Stats table -->
+        <p class="section-header">Scenario Stats</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Runtime</th>
+              <th>Scenario</th>
+              <th>P50 (ms)</th>
+              <th>P95 (ms)</th>
+              <th>P99 (ms)</th>
+              <th>Req / s avg</th>
+              <th>Bytes / s avg</th>
+              <th>Errors</th>
+              <th>Timeouts</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row.runtime + '/' + row.scenario">
+              <td><span class="tag" :class="row.runtime">{{ row.runtime }}</span></td>
+              <td>{{ row.scenario }}</td>
+              <td>{{ fmt(row.p50, 3) }}</td>
+              <td>{{ fmt(row.p95, 3) }}</td>
+              <td>{{ fmt(row.p99, 3) }}</td>
+              <td>{{ fmt(row.rpsAvg, 2) }}</td>
+              <td>{{ fmtBytes(row.bytesAvg) }}</td>
+              <td :class="errClass(row)">{{ row.errors ?? '-' }}</td>
+              <td :class="errClass(row)">{{ row.timeouts ?? '-' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
+
+    </div>
+  </div>
+
+  <script>
+    const { createApp, ref, computed, watch, nextTick } = Vue;
+
+    createApp({
+      setup() {
+        const data    = ref(null);
+        const loading = ref(true);
+        const error   = ref(null);
+        let p50Chart  = null;
+        let rpsChart  = null;
+
+        // ── derived rows ─────────────────────────────────────────────────────
+        const rows = computed(() => {
+          if (!data.value) return [];
+          const out = [];
+          for (const rr of data.value.results) {
+            for (const s of rr.scenarios) {
+              out.push({
+                runtime:  rr.runtime,
+                scenario: s.scenario,
+                p50:      s.p50,
+                p95:      s.p95,
+                p99:      s.p99,
+                rpsAvg:   s.requests?.average ?? null,
+                bytesAvg: s.throughput?.average ?? null,
+                errors:   s.errors,
+                timeouts: s.timeouts,
+                failed:   Boolean(s.failed),
+              });
+            }
+          }
+          return out;
+        });
+
+        // ── KPI summary cards ─────────────────────────────────────────────────
+        const kpis = computed(() => {
+          const r = rows.value;
+          if (!r.length) return [];
+          const total  = r.length;
+          const failed = r.filter(x => x.failed).length;
+          const p50s   = r.filter(x => typeof x.p50 === 'number' && !x.failed);
+          const avgP50 = p50s.length
+            ? (p50s.reduce((s, x) => s + x.p50, 0) / p50s.length).toFixed(2) + ' ms'
+            : '-';
+          return [
+            { title: 'Total scenario runs', value: total,         note: 'runtime × scenario' },
+            { title: 'Healthy runs',         value: total - failed, note: 'completed without failure' },
+            { title: 'Failed runs',          value: failed,         note: 'startup or benchmark errors' },
+            { title: 'Average p50',          value: avgP50,         note: 'across successful runs' },
+          ];
+        });
+
+        const skippedLabel = computed(() =>
+          data.value?.skippedRuntimes?.join(', ') || 'none'
+        );
+
+        // ── formatters ────────────────────────────────────────────────────────
+        function fmt(v, d = 2) {
+          return typeof v === 'number' ? v.toFixed(d) : '-';
+        }
+        function fmtBytes(v) {
+          if (typeof v !== 'number') return '-';
+          if (v >= 1e9) return (v / 1e9).toFixed(2) + ' GB/s';
+          if (v >= 1e6) return (v / 1e6).toFixed(2) + ' MB/s';
+          return (v / 1e3).toFixed(2) + ' KB/s';
+        }
+        function errClass(row) {
+          return row.errors > 0 || row.timeouts > 0 || row.failed ? 'bad' : 'good';
+        }
+
+        // ── chart init ────────────────────────────────────────────────────────
+        function buildCharts() {
+          const r       = rows.value;
+          const labels  = [...new Set(r.map(x => x.scenario))];
+          const runtimes = [...new Set(r.map(x => x.runtime))];
+          const colors  = ['#1d6f42', '#225ea8', '#b26b00', '#7333a0'];
+
+          const datasets = (key) =>
+            runtimes.map((rt, i) => ({
+              label:           rt,
+              borderColor:     colors[i % colors.length],
+              backgroundColor: colors[i % colors.length],
+              tension:         0.3,
+              spanGaps:        true,
+              data: labels.map(sc => {
+                const row = r.find(x => x.runtime === rt && x.scenario === sc);
+                return typeof row?.[key] === 'number' ? row[key] : null;
+              }),
+            }));
+
+          if (p50Chart) p50Chart.destroy();
+          if (rpsChart) rpsChart.destroy();
+
+          p50Chart = new Chart(document.getElementById('p50Chart'), {
+            type: 'line',
+            data: { labels, datasets: datasets('p50') },
+            options: {
+              responsive: true,
+              plugins: { legend: { position: 'top' } },
+              scales:  { y: { title: { display: true, text: 'Latency (ms)' } } },
+            },
+          });
+          rpsChart = new Chart(document.getElementById('rpsChart'), {
+            type: 'line',
+            data: { labels, datasets: datasets('rpsAvg') },
+            options: {
+              responsive: true,
+              plugins: { legend: { position: 'top' } },
+              scales:  { y: { title: { display: true, text: 'Requests / second' } } },
+            },
+          });
+        }
+
+        // rebuild charts whenever data changes
+        watch(data, async () => {
+          if (!data.value) return;
+          await nextTick();
+          buildCharts();
+        });
+
+        // ── bootstrap ─────────────────────────────────────────────────────────
+        async function load() {
+          try {
+            const res = await fetch('./latest.json');
+            if (!res.ok) throw new Error('HTTP ' + res.status + ' — could not load latest.json');
+            data.value = await res.json();
+          } catch (e) {
+            error.value = e.message;
+          } finally {
+            loading.value = false;
+          }
+        }
+
+        load();
+
+        return { data, loading, error, rows, kpis, skippedLabel, fmt, fmtBytes, errClass };
+      },
+    }).mount('#app');
+  </script>
+</body>
+</html>

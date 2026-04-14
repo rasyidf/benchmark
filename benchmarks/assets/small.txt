@@ -1,0 +1,2 @@
+This is a small static payload used to benchmark file and static response paths.
+It is intentionally simple so response overhead is mostly runtime and I/O behavior.
